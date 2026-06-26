@@ -1,9 +1,8 @@
-package com.innowise.paymentservice.controller.exception;
+package com.innowise.paymentservice.controller;
 
 import com.innowise.commonstarter.model.dto.response.ErrorResponse;
 import com.innowise.paymentservice.exception.PaymentNotFoundException;
 import com.innowise.paymentservice.exception.PaymentProcessingException;
-import feign.FeignException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.stream.Collectors;
