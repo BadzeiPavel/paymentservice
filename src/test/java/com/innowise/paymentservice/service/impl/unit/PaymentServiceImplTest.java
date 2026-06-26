@@ -1,5 +1,7 @@
 package com.innowise.paymentservice.service.impl.unit;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.innowise.commonstarter.config.kafka.KafkaTopics;
 import com.innowise.commonstarter.model.dto.event.PaymentCompletedEvent;
 import com.innowise.commonstarter.model.enums.PaymentStatus;
@@ -11,6 +13,7 @@ import com.innowise.paymentservice.model.dto.response.PaymentResponse;
 import com.innowise.paymentservice.model.entity.Payment;
 import com.innowise.paymentservice.repository.PaymentRepository;
 import com.innowise.paymentservice.service.impl.PaymentServiceImpl;
+import feign.FeignException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,6 +54,9 @@ class PaymentServiceImplTest {
 
   @Mock
   private PaymentMapper paymentMapper;
+
+  @Mock
+  private ObjectMapper objectMapper;
 
   @InjectMocks
   private PaymentServiceImpl paymentService;
@@ -107,6 +114,63 @@ class PaymentServiceImplTest {
         PaymentStatus.FAILED, payment.getTimestamp(), payment.getPaymentAmount()
     );
     when(paymentMapper.toResponse(any(Payment.class))).thenReturn(failedResponse);
+
+    PaymentResponse response = paymentService.initiatePayment(request, userId);
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
+    verify(paymentRepository, times(2)).save(any(Payment.class));
+    verify(kafkaTemplate).send(eq("payment-events"), anyString(), any(PaymentCompletedEvent.class));
+  }
+
+  @Test
+  void initiatePayment_shouldHandleFeignException_withJsonMessage() throws Exception {
+    when(paymentMapper.toEntity(any(PaymentDto.class))).thenReturn(payment);
+    when(paymentRepository.save(any(Payment.class))).thenReturn(payment);
+
+    FeignException feignException = mock(FeignException.class);
+    when(feignException.status()).thenReturn(503);
+    when(feignException.contentUTF8()).thenReturn("{\"message\":\"Service unavailable\"}");
+    when(randomNumberClient.getRandomNumber()).thenThrow(feignException);
+
+    JsonNode mockNode = mock(JsonNode.class);
+    when(mockNode.has("message")).thenReturn(true);
+    when(mockNode.get("message")).thenReturn(mock(JsonNode.class));
+    when(mockNode.get("message").asText()).thenReturn("Service unavailable");
+    when(objectMapper.readTree(anyString())).thenReturn(mockNode);
+
+    when(kafkaTopics.paymentEvents()).thenReturn("payment-events");
+    PaymentResponse failedResponse = new PaymentResponse(
+        payment.getId(), orderId, userId,
+        PaymentStatus.FAILED, payment.getTimestamp(), payment.getPaymentAmount()
+    );
+    when(paymentMapper.toResponse(any(Payment.class))).thenReturn(failedResponse);
+
+    PaymentResponse response = paymentService.initiatePayment(request, userId);
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
+    verify(paymentRepository, times(2)).save(any(Payment.class));
+    verify(kafkaTemplate).send(eq("payment-events"), anyString(), any(PaymentCompletedEvent.class));
+  }
+
+  @Test
+  void initiatePayment_shouldHandleFeignException_withNoMessageInJson() throws Exception {
+    when(paymentMapper.toEntity(any(PaymentDto.class))).thenReturn(payment);
+    when(paymentRepository.save(any(Payment.class))).thenReturn(payment);
+
+    FeignException feignException = mock(FeignException.class);
+    when(feignException.status()).thenReturn(400);
+    when(feignException.contentUTF8()).thenReturn("{\"error\":\"Bad request\"}");
+    when(feignException.getMessage()).thenReturn("Bad request");
+    when(randomNumberClient.getRandomNumber()).thenThrow(feignException);
+
+    JsonNode mockNode = mock(JsonNode.class);
+    when(mockNode.has("message")).thenReturn(false);
+    when(objectMapper.readTree(anyString())).thenReturn(mockNode);
+
+    when(kafkaTopics.paymentEvents()).thenReturn("payment-events");
+    when(paymentMapper.toResponse(any(Payment.class)))
+        .thenReturn(new PaymentResponse(payment.getId(), orderId, userId,
+            PaymentStatus.FAILED, payment.getTimestamp(), payment.getPaymentAmount()));
 
     PaymentResponse response = paymentService.initiatePayment(request, userId);
 
