@@ -1,0 +1,239 @@
+package com.innowise.paymentservice.service.impl.unit;
+
+import com.innowise.commonstarter.config.kafka.KafkaTopics;
+import com.innowise.commonstarter.model.dto.event.PaymentCompletedEvent;
+import com.innowise.commonstarter.model.enums.PaymentStatus;
+import com.innowise.paymentservice.client.RandomNumberClient;
+import com.innowise.paymentservice.mapper.PaymentMapper;
+import com.innowise.paymentservice.model.dto.PaymentDto;
+import com.innowise.paymentservice.model.dto.request.PaymentRequest;
+import com.innowise.paymentservice.model.dto.response.PaymentResponse;
+import com.innowise.paymentservice.model.entity.Payment;
+import com.innowise.paymentservice.repository.PaymentRepository;
+import com.innowise.paymentservice.service.impl.PaymentServiceImpl;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.kafka.core.KafkaTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class PaymentServiceImplTest {
+
+  @Mock
+  private PaymentRepository paymentRepository;
+
+  @Mock
+  private RandomNumberClient randomNumberClient;
+
+  @Mock
+  private KafkaTemplate<String, PaymentCompletedEvent> kafkaTemplate;
+
+  @Mock
+  private KafkaTopics kafkaTopics;
+
+  @Mock
+  private PaymentMapper paymentMapper;
+
+  @InjectMocks
+  private PaymentServiceImpl paymentService;
+
+  private UUID userId;
+  private UUID orderId;
+  private PaymentRequest request;
+  private Payment payment;
+
+  @BeforeEach
+  void setUp() {
+    userId = UUID.randomUUID();
+    orderId = UUID.randomUUID();
+    request = new PaymentRequest(orderId, BigDecimal.valueOf(100));
+    payment = Payment.builder()
+        .id(UUID.randomUUID().toString())
+        .orderId(orderId)
+        .userId(userId)
+        .status(PaymentStatus.PENDING)
+        .timestamp(Instant.now())
+        .paymentAmount(request.amount())
+        .build();
+  }
+
+  @Test
+  void initiatePayment_shouldSavePendingAndCallApi_thenPublishEvent() {
+    // Given
+    when(paymentMapper.toEntity(any(PaymentDto.class))).thenReturn(payment);
+    when(paymentRepository.save(any(Payment.class))).thenReturn(payment);
+    when(randomNumberClient.getRandomNumber()).thenReturn("5");
+    when(kafkaTopics.paymentEvents()).thenReturn("payment-events");
+    when(paymentMapper.toResponse(any(Payment.class))).thenReturn(
+        new PaymentResponse(payment.getId(), payment.getOrderId(),
+            payment.getUserId(), PaymentStatus.FAILED,
+            payment.getTimestamp(), payment.getPaymentAmount())
+    );
+
+    // When
+    PaymentResponse response = paymentService.initiatePayment(request, userId);
+
+    // Then
+    assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
+    verify(paymentRepository, times(2)).save(any(Payment.class));
+    verify(kafkaTemplate).send(eq("payment-events"), anyString(), any(PaymentCompletedEvent.class));
+  }
+
+  @Test
+  void initiatePayment_shouldHandleExceptionFromApi_andSetStatusFailed() {
+    when(paymentMapper.toEntity(any(PaymentDto.class))).thenReturn(payment);
+    when(paymentRepository.save(any(Payment.class))).thenReturn(payment);
+    when(randomNumberClient.getRandomNumber()).thenThrow(new RuntimeException("API error"));
+    when(kafkaTopics.paymentEvents()).thenReturn("payment-events");
+    PaymentResponse failedResponse = new PaymentResponse(
+        payment.getId(), orderId, userId,
+        PaymentStatus.FAILED, payment.getTimestamp(), payment.getPaymentAmount()
+    );
+    when(paymentMapper.toResponse(any(Payment.class))).thenReturn(failedResponse);
+
+    PaymentResponse response = paymentService.initiatePayment(request, userId);
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
+    verify(paymentRepository, times(2)).save(any(Payment.class));
+    verify(kafkaTemplate).send(eq("payment-events"), anyString(), any(PaymentCompletedEvent.class));
+  }
+
+  @Test
+  void getPaymentById_shouldReturnPayment_whenExists() {
+    // Given
+    UUID paymentId = UUID.randomUUID();
+    when(paymentRepository.findById(paymentId.toString())).thenReturn(Optional.of(payment));
+    when(paymentMapper.toResponse(payment)).thenReturn(
+        new PaymentResponse(payment.getId(), payment.getOrderId(),
+            payment.getUserId(), payment.getStatus(),
+            payment.getTimestamp(), payment.getPaymentAmount())
+    );
+
+    // When
+    PaymentResponse response = paymentService.getPaymentById(paymentId);
+
+    // Then
+    assertThat(response.id()).isEqualTo(payment.getId());
+  }
+
+  @Test
+  void getPaymentById_shouldThrow_whenNotFound() {
+    // Given
+    UUID paymentId = UUID.randomUUID();
+    when(paymentRepository.findById(paymentId.toString())).thenReturn(Optional.empty());
+
+    // When / Then
+    assertThatThrownBy(() -> paymentService.getPaymentById(paymentId))
+        .isInstanceOf(RuntimeException.class)
+        .hasMessageContaining("Payment not found");
+  }
+
+  @Test
+  void getPayments_shouldFilterByUserId() {
+    // Given
+    when(paymentRepository.findByUserId(userId)).thenReturn(List.of(payment));
+    when(paymentMapper.toResponse(payment)).thenReturn(
+        new PaymentResponse(payment.getId(), payment.getOrderId(),
+            payment.getUserId(), payment.getStatus(),
+            payment.getTimestamp(), payment.getPaymentAmount())
+    );
+
+    // When
+    List<PaymentResponse> responses = paymentService.getPayments(null, null, userId);
+
+    // Then
+    assertThat(responses).hasSize(1);
+  }
+
+  @Test
+  void getPayments_shouldFilterByOrderIdAndStatus() {
+    // Given
+    when(paymentRepository.findByUserId(userId)).thenReturn(List.of(payment));
+    when(paymentMapper.toResponse(payment)).thenReturn(
+        new PaymentResponse(payment.getId(), payment.getOrderId(),
+            payment.getUserId(), payment.getStatus(),
+            payment.getTimestamp(), payment.getPaymentAmount())
+    );
+
+    // When
+    List<PaymentResponse> responses = paymentService.getPayments(orderId, "PENDING", userId);
+
+    // Then
+    assertThat(responses).hasSize(1);
+  }
+
+  @Test
+  void getPayments_shouldReturnEmpty_whenNoFilterMatch() {
+    // Given
+    when(paymentRepository.findByUserId(userId)).thenReturn(List.of(payment));
+
+    // When
+    List<PaymentResponse> responses = paymentService.getPayments(UUID.randomUUID(), "SUCCESS",
+        userId);
+
+    // Then
+    assertThat(responses).isEmpty();
+  }
+
+  @Test
+  void getUserSummary_shouldReturnTotal() {
+    // Given
+    Instant from = Instant.now().minusSeconds(3600);
+    Instant to = Instant.now();
+    when(paymentRepository.getTotalPaymentAmountForUser(userId, from, to))
+        .thenReturn(BigDecimal.valueOf(1000));
+
+    // When
+    var summary = paymentService.getUserSummary(userId, from, to);
+
+    // Then
+    assertThat(summary.total()).isEqualByComparingTo(BigDecimal.valueOf(1000));
+  }
+
+  @Test
+  void getUserSummary_shouldReturnZero_whenNoPayments() {
+    // Given
+    Instant from = Instant.now().minusSeconds(3600);
+    Instant to = Instant.now();
+    when(paymentRepository.getTotalPaymentAmountForUser(userId, from, to))
+        .thenReturn(null);
+
+    // When
+    var summary = paymentService.getUserSummary(userId, from, to);
+
+    // Then
+    assertThat(summary.total()).isEqualByComparingTo(BigDecimal.ZERO);
+  }
+
+  @Test
+  void getOverallSummary_shouldReturnTotal() {
+    // Given
+    Instant from = Instant.now().minusSeconds(3600);
+    Instant to = Instant.now();
+    when(paymentRepository.getTotalPaymentAmountOverall(from, to))
+        .thenReturn(BigDecimal.valueOf(5000));
+
+    // When
+    var summary = paymentService.getOverallSummary(from, to);
+
+    // Then
+    assertThat(summary.total()).isEqualByComparingTo(BigDecimal.valueOf(5000));
+  }
+}
