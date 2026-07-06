@@ -8,6 +8,7 @@ import com.innowise.commonstarter.model.dto.event.PaymentCompletedEvent;
 import com.innowise.commonstarter.model.enums.PaymentStatus;
 import com.innowise.paymentservice.client.RandomNumberClient;
 import com.innowise.paymentservice.exception.DownstreamServiceException;
+import com.innowise.paymentservice.exception.PaymentException;
 import com.innowise.paymentservice.exception.PaymentNotFoundException;
 import com.innowise.paymentservice.exception.PaymentProcessingException;
 import com.innowise.paymentservice.mapper.PaymentMapper;
@@ -27,7 +28,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -42,7 +42,6 @@ public class PaymentServiceImpl implements PaymentService {
   private final ObjectMapper objectMapper;
 
   @Override
-  @Transactional
   public PaymentResponse initiatePayment(PaymentRequest request, UUID userId) {
     PaymentDto paymentDto = PaymentDto.builder()
         .orderId(request.orderId())
@@ -124,28 +123,27 @@ public class PaymentServiceImpl implements PaymentService {
 
   @Override
   public List<PaymentResponse> getPayments(UUID orderId, String status, UUID userId) {
-    List<Payment> payments;
-    if (userId != null) {
-      payments = paymentRepository.findByUserId(userId);
-    } else {
-      payments = paymentRepository.findAll();
+    PaymentStatus statusEnum = null;
+    if (status != null) {
+      try {
+        statusEnum = PaymentStatus.valueOf(status);
+      } catch (IllegalArgumentException ignored) {
+        throw new PaymentException("Payment status not supported: " + status);
+      }
     }
-    return payments.stream()
-        .filter(p -> orderId == null || p.getOrderId().equals(orderId))
-        .filter(p -> status == null || p.getStatus().name().equals(status))
-        .map(paymentMapper::toResponse)
-        .toList();
+    List<Payment> payments = paymentRepository.findPayments(userId, orderId, statusEnum);
+    return payments.stream().map(paymentMapper::toResponse).toList();
   }
 
   @Override
   public SummaryResponse getUserSummary(UUID userId, Instant from, Instant to) {
-    BigDecimal total = paymentRepository.getTotalPaymentAmountForUser(userId, from, to);
-    return new SummaryResponse(total != null ? total : BigDecimal.ZERO);
+    BigDecimal total = paymentRepository.aggregateTotalAmountForUser(userId, from, to);
+    return new SummaryResponse(total);
   }
 
   @Override
   public SummaryResponse getOverallSummary(Instant from, Instant to) {
-    BigDecimal total = paymentRepository.getTotalPaymentAmountOverall(from, to);
-    return new SummaryResponse(total != null ? total : BigDecimal.ZERO);
+    BigDecimal total = paymentRepository.aggregateTotalAmountOverall(from, to);
+    return new SummaryResponse(total);
   }
 }

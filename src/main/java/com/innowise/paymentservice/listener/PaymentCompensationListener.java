@@ -32,9 +32,9 @@ public class PaymentCompensationListener {
 
     for (Payment payment : payments) {
       switch (payment.getStatus()) {
-        case SUCCESS -> log.warn(
-            "Payment {} already succeeded; cannot rollback. Manual intervention may be required.",
-            payment.getId());
+        case SUCCESS -> log.warn("Payment {} is SUCCESS and cannot be rolled back. "
+            + "Order update may have failed – manual reconciliation needed. "
+            + "Accepted inconsistency window until manual check.", payment.getId());
         case PENDING -> {
           payment.setStatus(PaymentStatus.FAILED);
           paymentRepository.save(payment);

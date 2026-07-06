@@ -28,7 +28,6 @@ kafka:
 
 security:
   public-paths:
-    - /api/v1/payments
     - /actuator/health
 
 random-number-api:

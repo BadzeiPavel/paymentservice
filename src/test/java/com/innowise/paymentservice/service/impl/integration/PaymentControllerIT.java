@@ -194,8 +194,17 @@ class PaymentControllerIT extends BaseControllerIT {
         .build();
     paymentRepository.saveAll(List.of(p1, p2));
 
+    System.out.println("Hello");
+    paymentRepository.findAll().forEach(System.out::println);
+
     Instant from = Instant.now().minusSeconds(120);
     Instant to = Instant.now().plusSeconds(10);
+
+    System.out.println(from);
+    System.out.println(to);
+
+    paymentRepository.findAll().forEach(p ->
+        System.out.println(p.getTimestamp()));
 
     ResponseEntity<SummaryResponse> response = restTemplate.exchange(
         baseUrl() + "/api/v1/payments/users/" + userId + "/summary?from=" + from + "&to=" + to,

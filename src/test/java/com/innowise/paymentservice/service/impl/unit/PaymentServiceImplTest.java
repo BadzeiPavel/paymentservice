@@ -10,6 +10,7 @@ import com.innowise.paymentservice.mapper.PaymentMapper;
 import com.innowise.paymentservice.model.dto.PaymentDto;
 import com.innowise.paymentservice.model.dto.request.PaymentRequest;
 import com.innowise.paymentservice.model.dto.response.PaymentResponse;
+import com.innowise.paymentservice.model.dto.response.SummaryResponse;
 import com.innowise.paymentservice.model.entity.Payment;
 import com.innowise.paymentservice.repository.PaymentRepository;
 import com.innowise.paymentservice.service.impl.PaymentServiceImpl;
@@ -212,48 +213,49 @@ class PaymentServiceImplTest {
   @Test
   void getPayments_shouldFilterByUserId() {
     // Given
-    when(paymentRepository.findByUserId(userId)).thenReturn(List.of(payment));
-    when(paymentMapper.toResponse(payment)).thenReturn(
-        new PaymentResponse(payment.getId(), payment.getOrderId(),
-            payment.getUserId(), payment.getStatus(),
-            payment.getTimestamp(), payment.getPaymentAmount())
-    );
+    when(paymentRepository.findPayments(userId, null, null)).thenReturn(List.of(payment));
+    when(paymentMapper.toResponse(payment))
+        .thenReturn(new PaymentResponse(payment.getId(), orderId, userId,
+            payment.getStatus(), payment.getTimestamp(), payment.getPaymentAmount()));
 
     // When
     List<PaymentResponse> responses = paymentService.getPayments(null, null, userId);
 
     // Then
     assertThat(responses).hasSize(1);
+    verify(paymentRepository).findPayments(userId, null, null);
   }
 
   @Test
   void getPayments_shouldFilterByOrderIdAndStatus() {
     // Given
-    when(paymentRepository.findByUserId(userId)).thenReturn(List.of(payment));
-    when(paymentMapper.toResponse(payment)).thenReturn(
-        new PaymentResponse(payment.getId(), payment.getOrderId(),
-            payment.getUserId(), payment.getStatus(),
-            payment.getTimestamp(), payment.getPaymentAmount())
-    );
+    when(paymentRepository.findPayments(userId, orderId, PaymentStatus.PENDING))
+        .thenReturn(List.of(payment));
+    when(paymentMapper.toResponse(payment))
+        .thenReturn(new PaymentResponse(payment.getId(), orderId, userId,
+            payment.getStatus(), payment.getTimestamp(), payment.getPaymentAmount()));
 
     // When
     List<PaymentResponse> responses = paymentService.getPayments(orderId, "PENDING", userId);
 
     // Then
     assertThat(responses).hasSize(1);
+    verify(paymentRepository).findPayments(userId, orderId, PaymentStatus.PENDING);
   }
 
   @Test
   void getPayments_shouldReturnEmpty_whenNoFilterMatch() {
     // Given
-    when(paymentRepository.findByUserId(userId)).thenReturn(List.of(payment));
+    UUID randomOrderId = UUID.randomUUID();
+    when(paymentRepository.findPayments(userId, randomOrderId, PaymentStatus.SUCCESS))
+        .thenReturn(List.of());
 
     // When
-    List<PaymentResponse> responses = paymentService.getPayments(UUID.randomUUID(), "SUCCESS",
-        userId);
+    List<PaymentResponse> responses = paymentService.getPayments(randomOrderId, "SUCCESS", userId);
 
     // Then
     assertThat(responses).isEmpty();
+    verify(paymentRepository).findPayments(userId, randomOrderId, PaymentStatus.SUCCESS);
   }
 
   @Test
@@ -261,7 +263,7 @@ class PaymentServiceImplTest {
     // Given
     Instant from = Instant.now().minusSeconds(3600);
     Instant to = Instant.now();
-    when(paymentRepository.getTotalPaymentAmountForUser(userId, from, to))
+    when(paymentRepository.aggregateTotalAmountForUser(userId, from, to))
         .thenReturn(BigDecimal.valueOf(1000));
 
     // When
@@ -276,11 +278,11 @@ class PaymentServiceImplTest {
     // Given
     Instant from = Instant.now().minusSeconds(3600);
     Instant to = Instant.now();
-    when(paymentRepository.getTotalPaymentAmountForUser(userId, from, to))
-        .thenReturn(null);
+    when(paymentRepository.aggregateTotalAmountForUser(userId, from, to))
+        .thenReturn(BigDecimal.ZERO); // not null
 
     // When
-    var summary = paymentService.getUserSummary(userId, from, to);
+    SummaryResponse summary = paymentService.getUserSummary(userId, from, to);
 
     // Then
     assertThat(summary.total()).isEqualByComparingTo(BigDecimal.ZERO);
@@ -291,7 +293,7 @@ class PaymentServiceImplTest {
     // Given
     Instant from = Instant.now().minusSeconds(3600);
     Instant to = Instant.now();
-    when(paymentRepository.getTotalPaymentAmountOverall(from, to))
+    when(paymentRepository.aggregateTotalAmountOverall(from, to))
         .thenReturn(BigDecimal.valueOf(5000));
 
     // When

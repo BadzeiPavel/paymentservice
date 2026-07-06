@@ -1,6 +1,7 @@
 package com.innowise.paymentservice.controller;
 
 import com.innowise.commonstarter.model.dto.response.ErrorResponse;
+import com.innowise.paymentservice.exception.DownstreamServiceException;
 import com.innowise.paymentservice.exception.PaymentNotFoundException;
 import com.innowise.paymentservice.exception.PaymentProcessingException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +18,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+  @ExceptionHandler(DownstreamServiceException.class)
+  public ResponseEntity<ErrorResponse> handleDownstream(DownstreamServiceException ex,
+      HttpServletRequest request) {
+    return buildErrorResponse("Bad Gateway", ex.getMessage(), HttpStatus.BAD_GATEWAY, request);
+  }
 
   @ExceptionHandler(PaymentNotFoundException.class)
   public ResponseEntity<ErrorResponse> handlePaymentNotFound(PaymentNotFoundException ex,
