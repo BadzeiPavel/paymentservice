@@ -11,7 +11,7 @@ public interface PaymentService {
 
   PaymentResponse initiatePayment(PaymentRequest request, UUID userId);
 
-  PaymentResponse getPaymentById(UUID paymentId);
+  PaymentResponse getPaymentById(String paymentId);
 
   List<PaymentResponse> getPayments(UUID orderId, String status, UUID userId);
 

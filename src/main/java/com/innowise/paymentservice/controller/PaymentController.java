@@ -40,7 +40,7 @@ public class PaymentController {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable UUID id,
+  public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable String id,
       Authentication auth) {
     UUID currentUserId = UUID.fromString(auth.getName());
     PaymentResponse payment = paymentService.getPaymentById(id);

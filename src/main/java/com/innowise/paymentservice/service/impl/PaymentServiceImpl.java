@@ -115,8 +115,8 @@ public class PaymentServiceImpl implements PaymentService {
   }
 
   @Override
-  public PaymentResponse getPaymentById(UUID paymentId) {
-    Payment payment = paymentRepository.findById(paymentId.toString())
+  public PaymentResponse getPaymentById(String paymentId) {
+    Payment payment = paymentRepository.findByIdString(paymentId)
         .orElseThrow(() -> new PaymentNotFoundException("Payment not found with id: " + paymentId));
     return paymentMapper.toResponse(payment);
   }
