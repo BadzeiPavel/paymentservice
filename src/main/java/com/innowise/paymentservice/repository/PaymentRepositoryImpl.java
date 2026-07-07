@@ -6,15 +6,11 @@ import com.innowise.paymentservice.model.entity.Payment;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
-import org.springframework.data.mongodb.core.aggregation.AggregationResults;
 import org.springframework.data.mongodb.core.aggregation.ConvertOperators;
-import org.springframework.data.mongodb.core.aggregation.GroupOperation;
-import org.springframework.data.mongodb.core.aggregation.MatchOperation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
@@ -60,10 +56,7 @@ public class PaymentRepositoryImpl implements PaymentRepositoryCustom {
     TotalAmount result = mongoTemplate
         .aggregate(aggregation, Payment.class, TotalAmount.class)
         .getUniqueMappedResult();
-    System.out.println("Hello: " + result.getTotal());
-    mongoTemplate.getCollection("payments")
-        .find()
-        .forEach(doc -> System.out.println(doc.toJson()));
+
     return result == null ? BigDecimal.ZERO : result.getTotal();
   }
 
@@ -86,10 +79,7 @@ public class PaymentRepositoryImpl implements PaymentRepositoryCustom {
     TotalAmount result = mongoTemplate
         .aggregate(aggregation, Payment.class, TotalAmount.class)
         .getUniqueMappedResult();
-    System.out.println("Hello: " + result.getTotal());
-    mongoTemplate.getCollection("payments")
-        .find()
-        .forEach(doc -> System.out.println(doc.toJson()));
+
     return result == null ? BigDecimal.ZERO : result.getTotal();
   }
 }

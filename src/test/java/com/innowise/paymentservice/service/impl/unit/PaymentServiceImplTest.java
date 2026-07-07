@@ -183,8 +183,8 @@ class PaymentServiceImplTest {
   @Test
   void getPaymentById_shouldReturnPayment_whenExists() {
     // Given
-    String paymentId = payment.getId(); // it's a String
-    when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+    String paymentId = payment.getId();
+    when(paymentRepository.findByIdString(paymentId)).thenReturn(Optional.of(payment));
     when(paymentMapper.toResponse(payment)).thenReturn(
         new PaymentResponse(payment.getId(), payment.getOrderId(),
             payment.getUserId(), payment.getStatus(),
@@ -202,7 +202,7 @@ class PaymentServiceImplTest {
   void getPaymentById_shouldThrow_whenNotFound() {
     // Given
     String paymentId = UUID.randomUUID().toString();
-    when(paymentRepository.findById(paymentId)).thenReturn(Optional.empty());
+    when(paymentRepository.findByIdString(paymentId)).thenReturn(Optional.empty());
 
     // When / Then
     assertThatThrownBy(() -> paymentService.getPaymentById(paymentId))

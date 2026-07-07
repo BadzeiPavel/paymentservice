@@ -19,7 +19,6 @@ public class PaymentCompensationListener {
   private final PaymentRepository paymentRepository;
 
   @KafkaListener(topics = "${kafka.topics.payment-compensation}", groupId = "payment-service-compensation-group")
-  @Transactional
   public void handleCompensation(PaymentCompensationEvent event) {
     log.info("Received compensation event for order: {}, reason: {}", event.orderId(),
         event.reason());
