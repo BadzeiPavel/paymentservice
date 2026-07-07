@@ -1,3 +1,34 @@
+server:
+  port: 8084
+
 spring:
   application:
     name: paymentservice
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/payment_db}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+mongock:
+  migration-scan-package: com.innowise.paymentservice.config.mongock
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION}
+  refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION}
+
+kafka:
+  topics:
+    payment-events: payment-events
+    payment-compensation: payment-compensation
+
+security:
+  public-paths:
+    - /actuator/health
+
+random-number-api:
+  url: ${RANDOM_API_URL:https://random.org/integers/?num=1&min=1&max=10&col=1&base=10&format=plain}
